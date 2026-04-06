@@ -1,0 +1,8 @@
+name = "fingerprint-attendance"
+compatibility_date = "2024-04-01"
+pages_build_output_dir = ".svelte-kit/cloudflare"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "fingerprint_db"
+database_id = "c17b4812-f01b-49d1-a94d-677df08c512b"
