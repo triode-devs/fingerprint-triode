@@ -11,14 +11,32 @@
 		ChevronDown
 	} from 'lucide-svelte';
 
-	let logs = $state([
-		{ id: 1, name: 'Alice Johnson', type: 'IN', time: '10:42 AM', date: 'Apr 6, 2026', device: 'Main Entrance' },
-		{ id: 2, name: 'Bob Smith', type: 'OUT', time: '10:38 AM', date: 'Apr 6, 2026', device: 'Rear Gate' },
-		{ id: 3, name: 'Charlie Davis', type: 'IN', time: '09:12 AM', date: 'Apr 5, 2026', device: 'Main Entrance' },
-		{ id: 4, name: 'Diana Prince', type: 'IN', time: '08:45 AM', date: 'Apr 5, 2026', device: 'Side Door' }
-	]);
+	import { onMount } from 'svelte';
 
+	let logs = $state([]);
 	let searchFilter = $state('');
+	let isLoading = $state(true);
+
+	onMount(async () => {
+		try {
+			const res = await fetch('/api/attendance?limit=100');
+			const data = await res.json();
+			if (data.status) {
+				logs = data.logs.map(l => ({
+					id: l.id,
+					name: l.user_name,
+					type: l.punch_type,
+					time: new Date(l.punched_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+					date: new Date(l.punched_at).toLocaleDateString(),
+					device: l.device_id
+				}));
+			}
+		} catch (e) {
+			console.error('Failed to fetch attendance', e);
+		} finally {
+			isLoading = false;
+		}
+	});
 
 	let filteredLogs = $derived(
 		logs.filter(l => 
@@ -56,9 +74,20 @@
 		</div>
 	</div>
 
-	<!-- System Connectivity Check -->
+	<!-- Attendance Data Area -->
 	<div class="mt-4 space-y-4">
-		{#each filteredLogs as log (log.id)}
+		{#if isLoading}
+			<div class="flex flex-col items-center justify-center py-20 text-gray-400 opacity-50">
+				<div class="h-8 w-8 animate-spin rounded-full border-4 border-zinc-200 border-t-zinc-900 mb-4"></div>
+				<p class="text-sm font-medium">Loading History...</p>
+			</div>
+		{:else if filteredLogs.length === 0}
+			<div class="flex flex-col items-center justify-center py-20 text-gray-400 opacity-50">
+				<History class="w-12 h-12 mb-3" />
+				<p class="text-sm font-medium">No logs found</p>
+			</div>
+		{:else}
+			{#each filteredLogs as log (log.id)}
 			<div class="group flex items-center justify-between rounded-2xl border border-dashed border-gray-200 bg-white p-4 shadow-sm transition-all hover:bg-zinc-900/5 hover:border-solid hover:border-zinc-900/10">
 				<div class="flex items-center gap-4">
 					<div class={`h-10 w-10 shrink-0 overflow-hidden rounded-xl flex items-center justify-center ${log.type === 'IN' ? 'bg-green-50 text-green-600' : 'bg-blue-50 text-blue-600'}`}>
@@ -82,5 +111,6 @@
 				</div>
 			</div>
 		{/each}
+	{/if}
 	</div>
 </div>

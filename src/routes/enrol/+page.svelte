@@ -1,85 +1,58 @@
 <script>
+	import { onMount } from 'svelte';
 	import { 
 		Fingerprint, 
 		User, 
 		IdCard, 
 		Smartphone, 
-		Activity, 
 		CheckCircle2, 
 		AlertCircle,
 		ArrowRight,
-		Loader2
+		Clock,
+		ChevronRight,
+		UserCheck
 	} from 'lucide-svelte';
 
-	let name = $state('');
-	let employeeId = $state('');
-	let selectedDevice = $state('');
-	let status = $state('idle'); // idle, enrolling, success, error
-	let errorMessage = $state('');
+	let requests = $state([]);
+	let isLoading = $state(true);
+	let confirmData = $state({ request_id: null, name: '', employee_id: '' });
 
-	let devices = $state([
-		{ id: 'esp-01', name: 'Main Entrance' },
-		{ id: 'esp-02', name: 'Rear Gate' }
-	]);
+	onMount(fetchRequests);
 
-	async function startEnrolment() {
-		if (!name || !employeeId || !selectedDevice) {
-			status = 'error';
-			errorMessage = 'Please fill all fields';
+	async function fetchRequests() {
+		isLoading = true;
+		try {
+			const res = await fetch('/api/enrol');
+			const data = await res.json();
+			if (data.status) requests = data.requests;
+		} catch (e) {
+			console.error('Failed to fetch requests', e);
+		} finally {
+			isLoading = false;
+		}
+	}
+
+	async function confirmEnrolment() {
+		if (!confirmData.name || !confirmData.employee_id) {
+			alert('Please fill all details');
 			return;
 		}
 
-		status = 'enrolling';
 		try {
-			const res = await fetch('/api/enrol/initiate', {
-				method: 'POST',
+			const res = await fetch('/api/enrol', {
+				method: 'PATCH',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ name, employee_id: employeeId, device_id: selectedDevice })
+				body: JSON.stringify(confirmData)
 			});
-			
 			const result = await res.json();
-			if (!result.status) {
-				status = 'error';
-				errorMessage = result.message;
-				return;
+			if (result.status) {
+				alert(result.message);
+				requests = requests.filter(r => r.id !== confirmData.request_id);
+				confirmData = { request_id: null, name: '', employee_id: '' };
 			}
-			
-			// Start polling for enrolment confirmation
-			pollEnrolmentStatus();
 		} catch (e) {
-			status = 'error';
-			errorMessage = 'Failed to initiate enrolment';
+			alert('Confirmation failed');
 		}
-	}
-
-	async function pollEnrolmentStatus() {
-		const interval = setInterval(async () => {
-			if (status !== 'enrolling') {
-				clearInterval(interval);
-				return;
-			}
-
-			try {
-				const res = await fetch('/api/users');
-				const data = await res.json();
-				if (data.status) {
-					const found = data.users.find(u => u.employee_id === employeeId);
-					if (found) {
-						status = 'success';
-						clearInterval(interval);
-					}
-				}
-			} catch (e) {
-				console.error('Polling failed', e);
-			}
-		}, 3000);
-	}
-
-	function resetForm() {
-		name = '';
-		employeeId = '';
-		status = 'idle';
-		errorMessage = '';
 	}
 </script>
 
@@ -92,93 +65,91 @@
 			<div class="mb-4 flex h-20 w-20 items-center justify-center rounded-4xl bg-white/10 backdrop-blur-md">
 				<Fingerprint class="h-10 w-10 text-white" />
 			</div>
-			<h2 class="text-2xl font-bold">New Enrolment</h2>
-			<p class="mt-2 text-sm text-gray-400">Add a new user to the biometric scanner</p>
+			<h2 class="text-2xl font-bold">Enrolment Requests</h2>
+			<p class="mt-2 text-sm text-gray-400">Confirm new biometric captures from devices</p>
 		</div>
 	</div>
 
-	<div class="mt-8 space-y-6">
-		{#if status === 'idle' || status === 'error'}
+	{#if confirmData.request_id}
+		<div class="mt-8 space-y-6 animate-slide-up">
+			<div class="flex items-center justify-between">
+				<h3 class="text-xs font-bold uppercase tracking-widest text-gray-400">Complete Registration</h3>
+				<button onclick={() => confirmData.request_id = null} class="text-xs font-bold text-red-500">Cancel</button>
+			</div>
+
 			<div class="space-y-4">
 				<div class="relative group">
 					<User class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 group-focus-within:text-zinc-900" />
 					<input 
 						type="text" 
 						placeholder="Full Name" 
-						bind:value={name}
+						bind:value={confirmData.name}
 						class="w-full h-14 pl-12 pr-6 rounded-2xl border border-gray-100 bg-white text-sm font-bold text-zinc-900 outline-none focus:ring-4 focus:ring-zinc-900/5 transition-all"
 					/>
 				</div>
-
 				<div class="relative group">
 					<IdCard class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 group-focus-within:text-zinc-900" />
 					<input 
 						type="text" 
 						placeholder="Employee / Student ID" 
-						bind:value={employeeId}
+						bind:value={confirmData.employee_id}
 						class="w-full h-14 pl-12 pr-6 rounded-2xl border border-gray-100 bg-white text-sm font-bold text-zinc-900 outline-none focus:ring-4 focus:ring-zinc-900/5 transition-all"
 					/>
 				</div>
-
-				<div class="relative group">
-					<Smartphone class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 group-focus-within:text-zinc-900" />
-					<select 
-						bind:value={selectedDevice}
-						class="w-full h-14 pl-12 pr-6 rounded-2xl border border-gray-100 bg-white text-sm font-bold text-zinc-900 outline-none appearance-none focus:ring-4 focus:ring-zinc-900/5 transition-all"
-					>
-						<option value="" disabled>Select Device</option>
-						{#each devices as device}
-							<option value={device.id}>{device.name}</option>
-						{/each}
-					</select>
-				</div>
 			</div>
-
-			{#if status === 'error'}
-				<div class="flex items-center gap-3 rounded-2xl bg-red-50 p-4 text-red-600">
-					<AlertCircle class="w-5 h-5 shrink-0" />
-					<p class="text-xs font-bold">{errorMessage}</p>
-				</div>
-			{/if}
 
 			<button 
-				onclick={startEnrolment}
+				onclick={confirmEnrolment}
 				class="flex h-16 w-full items-center justify-center gap-2 rounded-2xl bg-zinc-900 text-lg font-bold text-white shadow-xl shadow-zinc-900/20 active:scale-95 transition-all"
 			>
-				Start Enrolment <ArrowRight class="w-5 h-5" />
+				Confirm & Active <UserCheck class="w-5 h-5" />
 			</button>
-		{:else}
-			<div class="flex flex-col items-center justify-center py-12 text-center animate-slide-up">
-				{#if status === 'enrolling'}
-					<div class="relative flex items-center justify-center h-40 w-40">
-						<div class="absolute inset-0 rounded-full border-4 border-zinc-100"></div>
-						<div class="absolute inset-0 rounded-full border-4 border-zinc-900 border-t-transparent animate-spin"></div>
-						<Fingerprint class="w-16 h-16 text-zinc-900" />
-					</div>
-					<h3 class="mt-8 text-xl font-bold text-zinc-900">Waiting for Finger</h3>
-					<p class="mt-2 text-sm text-gray-500">Please place user's finger on the sensor of <br/><strong>Main Entrance</strong></p>
-					
-					<button 
-						onclick={() => status = 'idle'}
-						class="mt-8 text-xs font-bold text-red-500 uppercase tracking-widest"
-					>
-						Cancel Procedure
-					</button>
-				{:else if status === 'success'}
-					<div class="flex h-32 w-32 items-center justify-center rounded-full bg-green-50 text-green-600">
-						<CheckCircle2 class="w-16 h-16" />
-					</div>
-					<h3 class="mt-8 text-xl font-bold text-zinc-900">Success!</h3>
-					<p class="mt-2 text-sm text-gray-500">User <strong>{name}</strong> has been enrolled successfully.</p>
-					
-					<button 
-						onclick={resetForm}
-						class="mt-8 flex h-14 px-8 items-center justify-center gap-2 rounded-2xl border border-gray-200 bg-white font-bold text-zinc-900 shadow-sm active:scale-95"
-					>
-						Enroll Another
-					</button>
-				{/if}
+		</div>
+	{:else}
+		<div class="mt-8 space-y-4">
+			<div class="flex items-center justify-between">
+				<h2 class="text-xs font-bold uppercase tracking-widest text-gray-400">Incoming Requests ({requests.length})</h2>
+				<button onclick={fetchRequests} class="text-xs font-bold text-zinc-900 flex items-center gap-1 hover:underline">
+					Refresh
+				</button>
 			</div>
-		{/if}
-	</div>
+
+			{#if isLoading}
+				<div class="flex flex-col items-center justify-center py-20 text-gray-400 opacity-50">
+					<div class="h-8 w-8 animate-spin rounded-full border-4 border-zinc-200 border-t-zinc-900 mb-4"></div>
+				</div>
+			{:else if requests.length === 0}
+				<div class="flex flex-col items-center justify-center py-20 text-gray-400 opacity-50 rounded-4xl border-2 border-dashed border-gray-100 bg-white">
+					<Smartphone class="w-12 h-12 mb-3" />
+					<p class="text-sm font-medium">No pending captures</p>
+					<p class="text-[10px] mt-1 font-bold uppercase tracking-wider">Place finger on any device sensor</p>
+				</div>
+			{:else}
+				{#each requests as req}
+					<button 
+						onclick={() => confirmData.request_id = req.id}
+						class="flex w-full items-center justify-between rounded-[2rem] border border-gray-100 bg-white p-6 shadow-sm transition-all hover:bg-zinc-50 active:scale-95 text-left"
+					>
+						<div class="flex items-center gap-4">
+							<div class="h-12 w-12 rounded-xl bg-zinc-900 flex items-center justify-center text-white">
+								<Fingerprint class="w-6 h-6" />
+							</div>
+							<div>
+								<h4 class="text-sm font-bold text-zinc-900">Finger ID: {req.finger_id}</h4>
+								<p class="text-[10px] font-bold text-gray-400 uppercase flex items-center gap-1">
+									<Smartphone class="w-3 h-3" /> {req.device_id}
+								</p>
+							</div>
+						</div>
+						<div class="text-right">
+							<p class="text-[10px] font-bold text-zinc-900">PENDING</p>
+							<p class="text-[10px] font-medium text-gray-400 mt-1 flex items-center gap-1">
+								<Clock class="w-3 h-3" /> {new Date(req.requested_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+							</p>
+						</div>
+					</button>
+				{/each}
+			{/if}
+		</div>
+	{/if}
 </div>

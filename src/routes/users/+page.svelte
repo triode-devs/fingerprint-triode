@@ -20,6 +20,13 @@
 
 	onMount(fetchUsers);
 
+	let filteredUsers = $derived(
+		users.filter(u => 
+			u.name.toLowerCase().includes(searchText.toLowerCase()) || 
+			u.employee_id.toLowerCase().includes(searchText.toLowerCase())
+		)
+	);
+
 	async function fetchUsers() {
 		isLoading = true;
 		try {

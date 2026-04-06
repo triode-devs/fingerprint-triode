@@ -16,6 +16,7 @@
 	let stats = $state({
 		totalIn: 0,
 		totalOut: 0,
+		pendingEnrolments: 0,
 		activeDevices: 0
 	});
 
@@ -30,10 +31,18 @@
 
 	async function loadDashboardData() {
 		try {
-			const res = await fetch('/api/attendance?limit=5');
-			const data = await res.json();
-			if (data.status) {
-				liveLogs = data.logs.map(l => ({
+			const [attnRes, enrolRes, deviceRes] = await Promise.all([
+				fetch('/api/attendance?limit=5'),
+				fetch('/api/enrol'),
+				fetch('/api/devices')
+			]);
+
+			const attnData = await attnRes.json();
+			const enrolData = await enrolRes.json();
+			const deviceData = await deviceRes.json();
+
+			if (attnData.status) {
+				liveLogs = attnData.logs.map(l => ({
 					id: l.id,
 					name: l.user_name,
 					type: l.punch_type,
@@ -41,10 +50,16 @@
 					device: l.device_id
 				}));
 				
-				// Basic stat calculation for today
-				stats.totalIn = liveLogs.filter(l => l.type === 'IN').length; // This is a simplification
+				stats.totalIn = liveLogs.filter(l => l.type === 'IN').length;
 				stats.totalOut = liveLogs.filter(l => l.type === 'OUT').length;
-				stats.activeDevices = 1; // Assuming 1 for now
+			}
+
+			if (enrolData.status) {
+				stats.pendingEnrolments = enrolData.requests.length;
+			}
+
+			if (deviceData.status) {
+				stats.activeDevices = deviceData.devices.length;
 			}
 		} catch (e) {
 			console.error('Dashboard load failed', e);
@@ -72,6 +87,23 @@
 			<p class="text-3xl font-bold text-zinc-900">{stats.totalOut}</p>
 		</div>
 	</div>
+
+	<!-- Enrolment Alert -->
+	{#if stats.pendingEnrolments > 0}
+		<a href="/enrol" class="mt-4 flex items-center justify-between rounded-3xl bg-zinc-900 p-5 text-white shadow-xl shadow-zinc-900/40 group overflow-hidden relative">
+			<div class="absolute -right-4 -top-4 h-20 w-20 rounded-full bg-white/10 blur-2xl group-hover:scale-150 transition-transform"></div>
+			<div class="flex items-center gap-4">
+				<div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-700">
+					<Fingerprint class="w-6 h-6" />
+				</div>
+				<div>
+					<p class="text-lg font-bold">{stats.pendingEnrolments} New Request{#if stats.pendingEnrolments > 1}s{/if}</p>
+					<p class="text-[10px] uppercase font-bold text-gray-400 tracking-wider">Awaiting Confirmation</p>
+				</div>
+			</div>
+			<ChevronRight class="w-6 h-6 text-gray-500 group-hover:translate-x-1 transition-transform" />
+		</a>
+	{/if}
 
 	<div class="mt-6 flex items-center justify-between">
 		<h2 class="flex items-center gap-2 text-lg font-bold text-zinc-900">

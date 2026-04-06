@@ -22,15 +22,15 @@ export async function GET({ url, platform }) {
 
 /** @type {import('./$types').RequestHandler} */
 export async function POST({ request, platform }) {
-    const { finger_id, device_id, secret_key } = await request.json();
+    const { finger_id, device_id } = await request.json();
 
-    // 1. Validate device
-    const device = await platform.env.DB.prepare('SELECT * FROM devices WHERE id = ? AND device_key = ?')
-        .bind(device_id, secret_key)
+    // 1. Validate device exists
+    const device = await platform.env.DB.prepare('SELECT * FROM devices WHERE id = ?')
+        .bind(device_id)
         .first();
     
     if (!device) {
-        return json({ status: false, message: 'Invalid device or key' }, { status: 401 });
+        return json({ status: false, message: 'Invalid device ID' }, { status: 401 });
     }
 
     // 2. Look up user by finger_id and device_id
@@ -52,14 +52,24 @@ export async function POST({ request, platform }) {
 
     const punchType = lastPunch?.punch_type === 'IN' ? 'OUT' : 'IN';
 
-    // 4. Record attendance
-    await platform.env.DB.prepare('INSERT INTO attendance (user_id, device_id, punch_type) VALUES (?, ?, ?)')
-        .bind(user.id, device_id, punchType)
+    // 4. Fetch Accurate Time from API
+    let punchedAt = new Date().toISOString();
+    try {
+        const timeRes = await fetch('http://worldtimeapi.org/api/timezone/Etc/UTC');
+        const timeData = await timeRes.json();
+        if (timeData && timeData.datetime) punchedAt = timeData.datetime;
+    } catch (e) {
+        console.error('Time API failed, falling back to server time');
+    }
+
+    // 5. Record attendance
+    await platform.env.DB.prepare('INSERT INTO attendance (user_id, device_id, punch_type, punched_at) VALUES (?, ?, ?, ?)')
+        .bind(user.id, device_id, punchType, punchedAt)
         .run();
 
-    // 5. Update device last_seen
-    await platform.env.DB.prepare('UPDATE devices SET last_seen = CURRENT_TIMESTAMP WHERE id = ?')
-        .bind(device_id)
+    // 6. Update device last_seen
+    await platform.env.DB.prepare('UPDATE devices SET last_seen = ? WHERE id = ?')
+        .bind(punchedAt, device_id)
         .run();
 
     return json({

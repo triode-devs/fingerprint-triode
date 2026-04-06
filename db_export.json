@@ -1,0 +1,44 @@
+﻿[
+  {
+    "results": [
+      {
+        "name": "attendance",
+        "sql": "CREATE TABLE attendance (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  user_id INTEGER NOT NULL,\n  device_id TEXT NOT NULL,\n  punched_at DATETIME DEFAULT CURRENT_TIMESTAMP,\n  punch_type TEXT CHECK(punch_type IN ('IN', 'OUT')),\n  FOREIGN KEY (user_id) REFERENCES users(id)\n)"
+      },
+      {
+        "name": "commands",
+        "sql": "CREATE TABLE commands (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  device_id TEXT NOT NULL,\n  command TEXT NOT NULL, -- 'DELETE', 'ENROL'\n  payload TEXT, -- finger_id or user metadata\n  status TEXT DEFAULT 'PENDING', -- 'PENDING', 'SENT', 'SUCCESS'\n  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,\n  FOREIGN KEY (device_id) REFERENCES devices(id)\n)"
+      },
+      {
+        "name": "devices",
+        "sql": "CREATE TABLE devices (\n  id TEXT PRIMARY KEY, -- device_id\n  device_key TEXT NOT NULL,\n  location TEXT,\n  last_seen DATETIME DEFAULT CURRENT_TIMESTAMP\n)"
+      },
+      {
+        "name": "enrolment_requests",
+        "sql": "CREATE TABLE enrolment_requests (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  device_id TEXT NOT NULL,\n  finger_id INTEGER NOT NULL,\n  requested_at DATETIME DEFAULT CURRENT_TIMESTAMP,\n  status TEXT DEFAULT 'PENDING', -- 'PENDING', 'CONFIRMED', 'REJECTED'\n  FOREIGN KEY (device_id) REFERENCES devices(id)\n)"
+      },
+      {
+        "name": "users",
+        "sql": "CREATE TABLE users (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL,\n  employee_id TEXT UNIQUE NOT NULL,\n  finger_id INTEGER NOT NULL, -- 1-127\n  device_id TEXT NOT NULL,\n  enrolled_at DATETIME DEFAULT CURRENT_TIMESTAMP,\n  active BOOLEAN DEFAULT 1\n)"
+      }
+    ],
+    "success": true,
+    "meta": {
+      "served_by": "v3-prod",
+      "served_by_region": "APAC",
+      "served_by_colo": "SIN",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 0.1643
+      },
+      "duration": 0.1643,
+      "changes": 0,
+      "last_row_id": 0,
+      "changed_db": false,
+      "size_after": 57344,
+      "rows_read": 17,
+      "rows_written": 0,
+      "total_attempts": 1
+    }
+  }
+]

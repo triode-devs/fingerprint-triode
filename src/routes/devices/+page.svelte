@@ -13,11 +13,40 @@
 		Battery
 	} from 'lucide-svelte';
 
-	let devices = $state([
-		{ id: 'ESP32-1A2B', name: 'Main Entrance', location: 'Floor 1', last_seen: 'Just now', status: 'online' },
-		{ id: 'ESP32-3C4D', name: 'Rear Gate', location: 'Ground Floor', last_seen: '12 mins ago', status: 'online' },
-		{ id: 'ESP32-5E6F', name: 'Server Room', location: 'Floor 2', last_seen: '2 hours ago', status: 'offline' }
-	]);
+	import { onMount } from 'svelte';
+
+	let devices = $state([]);
+	let isLoading = $state(true);
+
+	onMount(async () => {
+		try {
+			const res = await fetch('/api/devices');
+			const data = await res.json();
+			if (data.status) {
+				const now = new Date();
+				devices = data.devices.map(d => {
+					const lastSeen = new Date(d.last_seen);
+					const diffMins = Math.floor((now - lastSeen) / 60000);
+					let status = diffMins < 5 ? 'online' : 'offline';
+					let lastSeenText = diffMins < 1 ? 'Just now' : `${diffMins} mins ago`;
+					if (diffMins > 60) lastSeenText = `${Math.floor(diffMins/60)} hours ago`;
+					if (diffMins > 1440) lastSeenText = `${Math.floor(diffMins/1440)} days ago`;
+
+					return {
+						id: d.id,
+						name: d.id, // Using ID as name if name not in DB
+						location: d.location || 'Unknown',
+						last_seen: lastSeenText,
+						status: status
+					};
+				});
+			}
+		} catch (e) {
+			console.error('Failed to fetch devices', e);
+		} finally {
+			isLoading = false;
+		}
+	});
 </script>
 
 <div class="mt-32 px-6 pb-24">
@@ -29,7 +58,18 @@
 	</div>
 
 	<div class="space-y-6">
-		{#each devices as device}
+		{#if isLoading}
+			<div class="flex flex-col items-center justify-center py-20 text-gray-400 opacity-50">
+				<div class="h-8 w-8 animate-spin rounded-full border-4 border-zinc-200 border-t-zinc-900 mb-4"></div>
+				<p class="text-sm font-medium">Loading Devices...</p>
+			</div>
+		{:else if devices.length === 0}
+			<div class="flex flex-col items-center justify-center py-20 text-gray-400 opacity-50">
+				<Cpu class="w-12 h-12 mb-3" />
+				<p class="text-sm font-medium">No devices registered</p>
+			</div>
+		{:else}
+			{#each devices as device}
 			<div class="relative overflow-hidden rounded-4xl border border-gray-100 bg-white p-6 shadow-sm transition-all hover:shadow-md">
 				<div class="flex items-center justify-between">
 					<div class="flex items-center gap-4">
@@ -86,5 +126,6 @@
 				</div>
 			</div>
 		{/each}
+	{/if}
 	</div>
 </div>

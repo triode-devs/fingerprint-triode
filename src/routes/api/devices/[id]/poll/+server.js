@@ -1,17 +1,16 @@
 import { json } from '@sveltejs/kit';
 
 /** @type {import('./$types').RequestHandler} */
-export async function GET({ params, platform, request }) {
+export async function GET({ params, platform }) {
     const deviceId = params.id;
-    const secretKey = request.headers.get('X-Device-Key');
 
-    // 1. Verify device
-    const device = await platform.env.DB.prepare('SELECT * FROM devices WHERE id = ? AND device_key = ?')
-        .bind(deviceId, secretKey)
+    // 1. Verify device exists
+    const device = await platform.env.DB.prepare('SELECT * FROM devices WHERE id = ?')
+        .bind(deviceId)
         .first();
 
     if (!device) {
-        return json({ status: false, message: 'Unauthorized' }, { status: 401 });
+        return json({ status: false, message: 'Invalid device ID' }, { status: 401 });
     }
 
     // 2. Fetch pending commands
@@ -42,7 +41,6 @@ export async function GET({ params, platform, request }) {
 export async function POST({ params, platform, request }) {
     const deviceId = params.id;
     const { command_id, status } = await request.json();
-    const secretKey = request.headers.get('X-Device-Key');
 
     // Update command status (SUCCESS/ERROR)
     await platform.env.DB.prepare('UPDATE commands SET status = ? WHERE id = ? AND device_id = ?')
